@@ -1,0 +1,252 @@
+{
+  "protocol_id": "jev-btc-four-rules-10m-v1",
+  "reducer_version": 6,
+  "duration_s": 600,
+  "warmup_s": 60,
+  "horizons_s": [
+    60,
+    180,
+    300
+  ],
+  "families": {
+    "selective": "Selective entry",
+    "signal_exit": "Selective + signal exit",
+    "breakout": "Breakout continuation",
+    "reversal": "Overreaction reversal"
+  },
+  "accounts": 12,
+  "cash_controls": 1,
+  "entry_slots": "Every 5 seconds from 65; snapshot time + horizon + 8 seconds must fit within 600 seconds.",
+  "model_slots": [
+    60,
+    65,
+    70,
+    75,
+    80,
+    85,
+    90,
+    95,
+    100,
+    105,
+    110,
+    115,
+    120,
+    125,
+    130,
+    135,
+    140,
+    145,
+    150,
+    155,
+    160,
+    165,
+    170,
+    175,
+    180,
+    185,
+    190,
+    195,
+    200,
+    205,
+    210,
+    215,
+    220,
+    225,
+    230,
+    235,
+    240,
+    245,
+    250,
+    255,
+    260,
+    265,
+    270,
+    275,
+    280,
+    285,
+    290,
+    295,
+    300,
+    305,
+    310,
+    315,
+    320,
+    325,
+    330,
+    335,
+    340,
+    345,
+    350,
+    355,
+    360,
+    365,
+    370,
+    375,
+    380,
+    385,
+    390,
+    395,
+    400,
+    405,
+    410,
+    415,
+    420,
+    425,
+    430,
+    435,
+    440,
+    445,
+    450,
+    455,
+    460,
+    465,
+    470,
+    475,
+    480,
+    485,
+    490,
+    495,
+    500,
+    505,
+    510,
+    515,
+    520,
+    525,
+    530,
+    535,
+    540,
+    545,
+    550,
+    555,
+    560,
+    565,
+    570,
+    575,
+    580,
+    585
+  ],
+  "last_entry_slots": {
+    "60": 530,
+    "180": 410,
+    "300": 290
+  },
+  "rules": {
+    "selective": "One and only one side has raw TARGET_FIRST probability >= 0.70.",
+    "signal_exit": "Same paired entry; additionally exit on two consecutive 5-second EXIT judgments for the same position. Ties, invalid responses and skipped slots reset confirmation.",
+    "breakout": "Cross the previous three completed 1m candles' high/low from the midpoint 5 seconds earlier, with recent 30s volume >= 1.5 times the preceding 30s (which must be positive).",
+    "reversal": "Absolute 60s midpoint move >= 0.30%, no new trailing extreme for >= 10s, and strict Jev directional preference for fading that move."
+  },
+  "execution": "Fixed $1000 intended notional, 1x, one position/account. Target +0.30% and stop -0.15% from filled-entry midpoint. 250ms delayed orders use future full executable depth; barriers do not guarantee fill price. Original snapshot horizon is never extended.",
+  "pairing": "Both selective accounts must be flat and eligible before a shared entry. An early-exit account waits for its partner. Actual entry fills are checked before paired P&L comparison.",
+  "forecast_scoring": "Targets and stops anchored to snapshot midpoint. Earliest observed fresh-book touch by original horizon; missing paths are unknown. Overlapping forecasts are not independent samples.",
+  "costs": "4.5bps fee/side, 1bp adverse slippage/side, actual book crossing/depth and public funding. Full shared API stream expense per model-dependent standalone comparison; once in actual spend. Breakout and cash allocate zero API expense.",
+  "breakout_timing": "Deterministic entry evaluated at snapshot receipt, independent of model response; model-dependent entries include actual inference latency.",
+  "carry": "Balances and uncertainty carry only across this protocol and same feed. No automatic repeat.",
+  "questions": {
+    "target_long_60s": {
+      "type": "choice",
+      "instructions": "Using this received BTC snapshot, forecast the first midpoint barrier outcome for a hypothetical LONG held for at most 60 seconds from snapshot_unix_ms. The starting midpoint is mid_usd, the favorable target is a 0.30% move in the LONG direction and the adverse stop is 0.15% in the opposite direction. The original deadline is forecast_deadlines_unix_ms.60. Consider the received book, returns, volume, volatility and technical indicators. Return probabilities for these mutually exclusive first-touch events. This forecasts gross price barriers, before fees, spread and slippage. NEITHER means neither barrier is touched within the horizon. A later target after the stop is STOP_FIRST. Do not use confidence as a substitute for event probability.",
+      "criteria": {
+        "TARGET_FIRST": "The favorable 0.30% barrier is touched before the adverse 0.15% barrier and no later than the original deadline.",
+        "STOP_FIRST": "The adverse 0.15% barrier is touched first, no later than the original deadline.",
+        "NEITHER": "Neither barrier is touched by the original deadline."
+      }
+    },
+    "target_short_60s": {
+      "type": "choice",
+      "instructions": "Using this received BTC snapshot, forecast the first midpoint barrier outcome for a hypothetical SHORT held for at most 60 seconds from snapshot_unix_ms. The starting midpoint is mid_usd, the favorable target is a 0.30% move in the SHORT direction and the adverse stop is 0.15% in the opposite direction. The original deadline is forecast_deadlines_unix_ms.60. Consider the received book, returns, volume, volatility and technical indicators. Return probabilities for these mutually exclusive first-touch events. This forecasts gross price barriers, before fees, spread and slippage. NEITHER means neither barrier is touched within the horizon. A later target after the stop is STOP_FIRST. Do not use confidence as a substitute for event probability.",
+      "criteria": {
+        "TARGET_FIRST": "The favorable 0.30% barrier is touched before the adverse 0.15% barrier and no later than the original deadline.",
+        "STOP_FIRST": "The adverse 0.15% barrier is touched first, no later than the original deadline.",
+        "NEITHER": "Neither barrier is touched by the original deadline."
+      }
+    },
+    "direction_60s": {
+      "type": "choice",
+      "instructions": "Using only this received BTC snapshot, which direction is more likely for the midpoint over the next 60 seconds, from mid_usd at snapshot_unix_ms to forecast_deadlines_unix_ms.60? Use the trailing returns, book, volume, volatility and technical indicators. This is a directional forecast before costs; retain uncertainty in the probabilities.",
+      "criteria": {
+        "UP": "The midpoint is more likely to rise.",
+        "DOWN": "The midpoint is more likely to fall."
+      }
+    },
+    "exit_60s": {
+      "type": "choice",
+      "instructions": "Evaluate only the actual open position in signal_positions.60. If it is null, choose NO_POSITION. Otherwise compare closing it at the currently executable quote, including the new exit fee and slippage, with continuing this SAME position until its existing target, stop, or ORIGINAL deadline. Use its direction, remaining seconds, target/stop prices, executable close value and fresh market evidence. Choose EXIT when closing now has the better expected incremental outcome; choose HOLD when continuation is at least as good. Entry fees and already incurred losses are sunk costs. Do not require a recovery to break-even or extend its original horizon. NO_POSITION is invalid for an existing position.",
+      "criteria": {
+        "HOLD": "Continuing the existing bracket and remaining original horizon has at least as good an expected incremental outcome as closing now.",
+        "EXIT": "Closing now has the better expected incremental outcome after future execution costs.",
+        "NO_POSITION": "The referenced position is null; there is no position to assess."
+      }
+    },
+    "target_long_180s": {
+      "type": "choice",
+      "instructions": "Using this received BTC snapshot, forecast the first midpoint barrier outcome for a hypothetical LONG held for at most 180 seconds from snapshot_unix_ms. The starting midpoint is mid_usd, the favorable target is a 0.30% move in the LONG direction and the adverse stop is 0.15% in the opposite direction. The original deadline is forecast_deadlines_unix_ms.180. Consider the received book, returns, volume, volatility and technical indicators. Return probabilities for these mutually exclusive first-touch events. This forecasts gross price barriers, before fees, spread and slippage. NEITHER means neither barrier is touched within the horizon. A later target after the stop is STOP_FIRST. Do not use confidence as a substitute for event probability.",
+      "criteria": {
+        "TARGET_FIRST": "The favorable 0.30% barrier is touched before the adverse 0.15% barrier and no later than the original deadline.",
+        "STOP_FIRST": "The adverse 0.15% barrier is touched first, no later than the original deadline.",
+        "NEITHER": "Neither barrier is touched by the original deadline."
+      }
+    },
+    "target_short_180s": {
+      "type": "choice",
+      "instructions": "Using this received BTC snapshot, forecast the first midpoint barrier outcome for a hypothetical SHORT held for at most 180 seconds from snapshot_unix_ms. The starting midpoint is mid_usd, the favorable target is a 0.30% move in the SHORT direction and the adverse stop is 0.15% in the opposite direction. The original deadline is forecast_deadlines_unix_ms.180. Consider the received book, returns, volume, volatility and technical indicators. Return probabilities for these mutually exclusive first-touch events. This forecasts gross price barriers, before fees, spread and slippage. NEITHER means neither barrier is touched within the horizon. A later target after the stop is STOP_FIRST. Do not use confidence as a substitute for event probability.",
+      "criteria": {
+        "TARGET_FIRST": "The favorable 0.30% barrier is touched before the adverse 0.15% barrier and no later than the original deadline.",
+        "STOP_FIRST": "The adverse 0.15% barrier is touched first, no later than the original deadline.",
+        "NEITHER": "Neither barrier is touched by the original deadline."
+      }
+    },
+    "direction_180s": {
+      "type": "choice",
+      "instructions": "Using only this received BTC snapshot, which direction is more likely for the midpoint over the next 180 seconds, from mid_usd at snapshot_unix_ms to forecast_deadlines_unix_ms.180? Use the trailing returns, book, volume, volatility and technical indicators. This is a directional forecast before costs; retain uncertainty in the probabilities.",
+      "criteria": {
+        "UP": "The midpoint is more likely to rise.",
+        "DOWN": "The midpoint is more likely to fall."
+      }
+    },
+    "exit_180s": {
+      "type": "choice",
+      "instructions": "Evaluate only the actual open position in signal_positions.180. If it is null, choose NO_POSITION. Otherwise compare closing it at the currently executable quote, including the new exit fee and slippage, with continuing this SAME position until its existing target, stop, or ORIGINAL deadline. Use its direction, remaining seconds, target/stop prices, executable close value and fresh market evidence. Choose EXIT when closing now has the better expected incremental outcome; choose HOLD when continuation is at least as good. Entry fees and already incurred losses are sunk costs. Do not require a recovery to break-even or extend its original horizon. NO_POSITION is invalid for an existing position.",
+      "criteria": {
+        "HOLD": "Continuing the existing bracket and remaining original horizon has at least as good an expected incremental outcome as closing now.",
+        "EXIT": "Closing now has the better expected incremental outcome after future execution costs.",
+        "NO_POSITION": "The referenced position is null; there is no position to assess."
+      }
+    },
+    "target_long_300s": {
+      "type": "choice",
+      "instructions": "Using this received BTC snapshot, forecast the first midpoint barrier outcome for a hypothetical LONG held for at most 300 seconds from snapshot_unix_ms. The starting midpoint is mid_usd, the favorable target is a 0.30% move in the LONG direction and the adverse stop is 0.15% in the opposite direction. The original deadline is forecast_deadlines_unix_ms.300. Consider the received book, returns, volume, volatility and technical indicators. Return probabilities for these mutually exclusive first-touch events. This forecasts gross price barriers, before fees, spread and slippage. NEITHER means neither barrier is touched within the horizon. A later target after the stop is STOP_FIRST. Do not use confidence as a substitute for event probability.",
+      "criteria": {
+        "TARGET_FIRST": "The favorable 0.30% barrier is touched before the adverse 0.15% barrier and no later than the original deadline.",
+        "STOP_FIRST": "The adverse 0.15% barrier is touched first, no later than the original deadline.",
+        "NEITHER": "Neither barrier is touched by the original deadline."
+      }
+    },
+    "target_short_300s": {
+      "type": "choice",
+      "instructions": "Using this received BTC snapshot, forecast the first midpoint barrier outcome for a hypothetical SHORT held for at most 300 seconds from snapshot_unix_ms. The starting midpoint is mid_usd, the favorable target is a 0.30% move in the SHORT direction and the adverse stop is 0.15% in the opposite direction. The original deadline is forecast_deadlines_unix_ms.300. Consider the received book, returns, volume, volatility and technical indicators. Return probabilities for these mutually exclusive first-touch events. This forecasts gross price barriers, before fees, spread and slippage. NEITHER means neither barrier is touched within the horizon. A later target after the stop is STOP_FIRST. Do not use confidence as a substitute for event probability.",
+      "criteria": {
+        "TARGET_FIRST": "The favorable 0.30% barrier is touched before the adverse 0.15% barrier and no later than the original deadline.",
+        "STOP_FIRST": "The adverse 0.15% barrier is touched first, no later than the original deadline.",
+        "NEITHER": "Neither barrier is touched by the original deadline."
+      }
+    },
+    "direction_300s": {
+      "type": "choice",
+      "instructions": "Using only this received BTC snapshot, which direction is more likely for the midpoint over the next 300 seconds, from mid_usd at snapshot_unix_ms to forecast_deadlines_unix_ms.300? Use the trailing returns, book, volume, volatility and technical indicators. This is a directional forecast before costs; retain uncertainty in the probabilities.",
+      "criteria": {
+        "UP": "The midpoint is more likely to rise.",
+        "DOWN": "The midpoint is more likely to fall."
+      }
+    },
+    "exit_300s": {
+      "type": "choice",
+      "instructions": "Evaluate only the actual open position in signal_positions.300. If it is null, choose NO_POSITION. Otherwise compare closing it at the currently executable quote, including the new exit fee and slippage, with continuing this SAME position until its existing target, stop, or ORIGINAL deadline. Use its direction, remaining seconds, target/stop prices, executable close value and fresh market evidence. Choose EXIT when closing now has the better expected incremental outcome; choose HOLD when continuation is at least as good. Entry fees and already incurred losses are sunk costs. Do not require a recovery to break-even or extend its original horizon. NO_POSITION is invalid for an existing position.",
+      "criteria": {
+        "HOLD": "Continuing the existing bracket and remaining original horizon has at least as good an expected incremental outcome as closing now.",
+        "EXIT": "Closing now has the better expected incremental outcome after future execution costs.",
+        "NO_POSITION": "The referenced position is null; there is no position to assess."
+      }
+    }
+  }
+}

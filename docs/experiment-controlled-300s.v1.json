@@ -1,0 +1,59 @@
+{
+  "protocol_id": "jev-btc-300s-candle-ab-v1",
+  "reducer_version": 9,
+  "model": "jev-1.13.0",
+  "questions": {
+    "direction_300s": {
+      "criteria": {
+        "DOWN": "The midpoint is more likely to fall.",
+        "UP": "The midpoint is more likely to rise."
+      },
+      "instructions": "Using only this received BTC snapshot, which direction is more likely for the midpoint over the next 300 seconds, from mid_usd at snapshot_unix_ms to forecast_deadlines_unix_ms.300? Use the trailing returns, book, volume, volatility and technical indicators. This is a directional forecast before costs; retain uncertainty in the probabilities.",
+      "type": "choice"
+    },
+    "return_bucket_300s": {
+      "type": "choice",
+      "instructions": "Using only information available in this BTC perpetual snapshot, forecast the midpoint return at forecast_deadlines_unix_ms.300, exactly 300 seconds after snapshot_unix_ms. Define r = 10000 * (midpoint_at_deadline / mid_usd - 1), in basis points. Estimate probabilities for the mutually exclusive endpoint-return ranges below. This is the return at the deadline, not the maximum excursion or first barrier touched. Use available price history, volume, volatility, trade flow and book history; missing or unverified fields are unknown, not zero. Forecast the price outcome before trading costs, not a trading action. SIDEWAYS means a small realized move, not uncertainty; express uncertainty across the outcome probabilities.",
+      "criteria": {
+        "DOWN_LARGE": "r < -30 basis points.",
+        "DOWN_MEDIUM": "-30 <= r < -15 basis points.",
+        "DOWN_SMALL": "-15 <= r < -5 basis points.",
+        "SIDEWAYS": "-5 <= r <= 5 basis points.",
+        "UP_SMALL": "5 < r <= 15 basis points.",
+        "UP_MEDIUM": "15 < r <= 30 basis points.",
+        "UP_LARGE": "r > 30 basis points."
+      }
+    }
+  },
+  "arms": {
+    "A": "Frozen existing compact feature set with explicit missing-data status",
+    "B": "Byte-identical A state plus candles_1m: exactly 250 fully closed received OHLCV rows"
+  },
+  "schedule": "500 scheduled snapshots by default; 60s warmup per explicit session segment, then every 300s; skipped and invalid slots consume target; no automatic extension. Paused intervals are not scheduled.",
+  "endpoint": "Latest accepted fast/top-5 book already received at or before t0+300; receipt age <=1s, exchange lag <=3s with <=2s forward clock allowance. Unknown if absent. First fresh later fast quote within 8s is a separate sensitivity result.",
+  "execution": "Fixed intended $1000 at 1x, BTC size floored to 5 decimals at snapshot midpoint. First accepted book after ready+0.25s, from fast/5 or slow/20 with receipt age <=2s. Entry expires ready+2s. Response age >3s makes that arm ineligible. Exit first available fresh book at or after original t0+300+0.25s, no price filter. One position per system per timing scenario.",
+  "controls": "Cash; always UP; always DOWN; original sign of 5-minute completed-candle close return (zero abstains). Operational control readiness=actual frozen-state processing time, never earlier than t0; model readiness=own response. Common readiness=max(A,B responses), both valid and timely. Scenarios are alternative comparisons, never summed.",
+  "fees": "Frozen paper assumption 4.5bp per side; not verified account pricing. Spread/depth and 1bp adverse slippage per side are embedded in fills and never deducted twice.",
+  "funding": "Each crossed UTC hour: signed BTC size * received pre-hour oracle * historical hourly rate. Oracle age <=60s; missing rate/oracle leaves net result unknown. Context is never added to these model arms.",
+  "api_cost": "Actual usage times frozen estimated token prices, once globally per request; each arm bears its own request including the shadow question, invalid/no-trade/late calls. Same cost referenced separately in each alternative timing scenario, not added across scenarios. Missing usage stays unknown. Missing/invalid shadow answers do not gate a valid primary direction.",
+  "trade_identity": "Hyperliquid (block time, coin, tid); tid alone and price/size are not unique. Discard and dedupe entire first trade frame in each connection epoch; do not count bootstrap as new flow.",
+  "signed_flow": "Unverified in this version: archive raw side codes; signed quantities and imbalance remain null. No inference from B/A names.",
+  "book_history": "Unaggregated fast/top5 and slow/top20 collected separately; depth=sum(price*BTC size), imbalance=(bidDepth-askDepth)/(bidDepth+askDepth). Receipt-time, piecewise-constant time weighting over 15/60s, capped by feed-specific gap limit (3s/15s). Incomplete windows return null with coverage. Top20 is not full-book depth.",
+  "trade_windows": "15/60/300s receipt-time windows, only exchange events within that same trailing wall-time window and received before cutoff. Count, sum(px*sz), VWAP=sum(px*sz)/sum(sz); VWAP null if zero quantity. Full observed subscription coverage with zero trades is zero count/notional, missing coverage is null.",
+  "perpetual_context": "Current OI (BTC), funding rate (fraction/hour), mark/oracle (USD/BTC). OI change=100*(OI_now/OI_before-1), only 5/15m real continuous received history; basis=10000*(mark/oracle-1). Optional extras excluded from A and B.",
+  "flat_policy": "Exact start==endpoint is FLAT, separately counted and not assigned UP/DOWN or removed from total scheduled counts. Binary accuracy denominator=nonflat known forecasts, explicit alongside flats and missing.",
+  "base_rate": "Frozen before campaign, only prior LIVE development intervals; endpoint re-scored with the 1s primary policy; chronological 300s thinning per source session; Laplace add-one across 7 fixed bins. No prior observations means unavailable, never fitted on diagnostic results.",
+  "uncertainty": "Descriptive paired effects with UTC-day and explicit-session segment block bootstrap (seed 913, 2000 resamples), at least 5 nonempty blocks per reported interval; otherwise insufficient coverage. Nonoverlap does not imply independence.",
+  "sources": {
+    "typesafe_api": "https://docs.typesafe.ai/api",
+    "choice": "https://docs.typesafe.ai/primitives/choice",
+    "state": "https://docs.typesafe.ai/concepts/state",
+    "models": "https://docs.typesafe.ai/models",
+    "cookbook": "https://docs.typesafe.ai/cookbooks/parallel_questions",
+    "subscriptions": "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/websocket/subscriptions",
+    "info": "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint",
+    "perpetuals": "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals",
+    "funding": "https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding",
+    "fees": "https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees"
+  }
+}

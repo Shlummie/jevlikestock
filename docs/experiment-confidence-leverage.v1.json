@@ -1,0 +1,316 @@
+{
+  "protocol_id": "jev-btc-confidence-leverage-10m-v1",
+  "status": "implemented_application_reducer_v5",
+  "designed_local_date": "2026-09-16",
+  "timezone": "UTC",
+  "instrument": "Hyperliquid validator-operated BTC perpetual",
+  "horizons_seconds": [
+    60,
+    180,
+    300
+  ],
+  "entry_filters": [
+    {
+      "id": "all",
+      "minimum_raw_confidence": 0.0
+    },
+    {
+      "id": "c080",
+      "minimum_raw_confidence": 0.8
+    }
+  ],
+  "sizing_policies": [
+    {
+      "id": "fixed_1x",
+      "target_effective_leverage": 1
+    },
+    {
+      "id": "fixed_5x",
+      "target_effective_leverage": 5
+    },
+    {
+      "id": "fixed_10x",
+      "target_effective_leverage": 10
+    },
+    {
+      "id": "confidence_1_5_10x",
+      "bands": [
+        {
+          "lower_inclusive": 0.0,
+          "upper_exclusive": 0.8,
+          "target_effective_leverage": 1
+        },
+        {
+          "lower_inclusive": 0.8,
+          "upper_exclusive": 0.9,
+          "target_effective_leverage": 5
+        },
+        {
+          "lower_inclusive": 0.9,
+          "upper_inclusive": 1.0,
+          "target_effective_leverage": 10
+        }
+      ]
+    }
+  ],
+  "main_variant_count": 24,
+  "capital": {
+    "initial_equity_usd_per_main_variant": 10000,
+    "isolated_collateral_usd_per_position": 1000,
+    "effective_leverage_definition": "target_position_notional / allocated_isolated_collateral",
+    "size_precision": "recorded_live_BTC_metadata",
+    "quantity_fixed_at": "original_snapshot",
+    "compounding": false,
+    "maximum_positions_per_account": 1,
+    "automatic_margin_topups": false,
+    "entry_fees_reduce_isolated_equity": true,
+    "margin_feasibility_limit": "recorded_exchange_maximum_at_fill",
+    "silent_resize_on_insufficient_equity": false,
+    "retire_drawdown_fraction": 0.2,
+    "retire_if_fixed_collateral_unavailable": true,
+    "carry_balances_and_cumulative_peak_between_runs": true
+  },
+  "controls": {
+    "cash_accounts": 1,
+    "momentum_accounts": 6,
+    "momentum_definition": "sign_of_trailing_midpoint_return_at_the_same_horizon; zero_abstains; 180s_and_300s_use_explicitly_labeled_completed_candle_close_returns",
+    "momentum_target_notional_usd": 1000,
+    "momentum_filters": [
+      "all",
+      "c080"
+    ],
+    "momentum_release": "same_received_model_response_as_candidates",
+    "book_count": 31,
+    "calibration_phase": false,
+    "fitted_exposure_matched_controls": false,
+    "comparability_reporting": [
+      "net_PnL",
+      "net_trading_bps_per_intended_notional",
+      "turnover",
+      "notional_time_exposure",
+      "completed_trades"
+    ],
+    "confidence_sizing_comparison": "descriptive_comparison_against_fixed_1x_5x_10x; no_equal_exposure_causal_claim"
+  },
+  "schedule": {
+    "total_run_seconds": 600,
+    "warmup_seconds_within_run": 60,
+    "closing_grace_seconds_within_run": 8,
+    "force_flatten_at_elapsed_seconds": 592,
+    "hard_stop_at_elapsed_seconds": 600,
+    "live_elapsed_clock": "monotonic",
+    "request_tick_interval_seconds": 5,
+    "request_tick_origin_elapsed_seconds": 60,
+    "stop_new_requests_after_elapsed_seconds": 532,
+    "entry_calendar": "65 + k * (horizon_seconds + 5)",
+    "entry_calendar_origin_elapsed_seconds": 65,
+    "entry_eligibility": "snapshot_elapsed_seconds + horizon_seconds + 8 <= 600; warmup_and_freshness_gates_must_pass",
+    "maximum_scheduled_opportunities": {
+      "60": 8,
+      "180": 2,
+      "300": 1
+    },
+    "maximum_scheduled_requests": 95,
+    "missed_opportunity_replacement": false,
+    "group_backpressure": "skip_horizon_opportunity_if_any_unresolved_position_or_exit_in_that_horizon_group",
+    "liquidation_reentry": "wait_until_next_scheduled_opportunity",
+    "warmup_after_feed_gap_seconds": 60,
+    "extend_run_after_gap_or_warmup_delay": false,
+    "end_with_unresolved_exposure": "record_incomplete_and_retain_exposure_and_ledger_for_explicit_recovery; never_invent_a_fill_or_continue_automatic_requests",
+    "automatic_repeats": false,
+    "automatic_execution_authorized_by_this_file": false
+  },
+  "inference": {
+    "endpoint": "https://api.typesafe.ai/v1/systemone",
+    "requested_model": "jev-latest",
+    "returned_model_lock": "first_valid_response_identifier",
+    "on_returned_model_change": "stop_new_calls_and_entries_then_close_run",
+    "cadence_seconds": 5,
+    "maximum_inflight": 1,
+    "timeout_seconds": 4,
+    "snapshot_retries": 0,
+    "questions_per_request": 3,
+    "primitive": "choice",
+    "labels": [
+      "UP",
+      "DOWN"
+    ],
+    "confidence_field": "answers.direction_{h}s.confidence",
+    "question_id_template": "direction_{h}s",
+    "instructions_template": "Using only this received snapshot, make a forced UP or DOWN directional forecast for the BTC perpetual midpoint over a {h}-second horizon. Compare its expected level at forecast_deadlines_unix_ms.{h} to mid_usd at snapshot_unix_ms. Use the received book, trailing returns, volume, volatility and technical_indicators.rsi and technical_indicators.macd; their periods and ages are supplied. Choose the more plausible direction even with weak evidence or a small expected move. This question forecasts raw direction. Do not require the move to cover trading or API costs and do not judge profitability. If the two directions are exactly tied, choose UP while retaining the uncertainty in the probabilities.",
+    "criteria_templates": {
+      "UP": "An upward midpoint move by the {h}-second deadline is the better directional forecast; also the declared exact-tie choice.",
+      "DOWN": "A downward midpoint move by the {h}-second deadline is the better directional forecast."
+    },
+    "response_schema": "Exactly the three horizon keys; finite valid UP/DOWN distributions and raw confidence; retain raw values and the existing documented quantization tolerance; a malformed answer rejects the entire batch",
+    "state": {
+      "market_history_seconds": 60,
+      "trailing_return_windows_seconds": [
+        1,
+        5,
+        10,
+        30,
+        60
+      ],
+      "volume_and_side_code_window_seconds": 30,
+      "volatility_windows_seconds": [
+        30,
+        60
+      ],
+      "volatility_sampling_seconds": 1,
+      "volatility_minimum_coverage": 0.95,
+      "completed_candles": 250,
+      "candle_interval": "1m",
+      "rsi_period": 14,
+      "macd_periods": [
+        12,
+        26,
+        9
+      ],
+      "include_account_PnL": false,
+      "include_previous_model_forecasts": false,
+      "include_future_labels": false,
+      "mark_oracle_funding": "record_for_accounting_separately_from_directional_state",
+      "completed_candle_return_windows_minutes": [
+        3,
+        5
+      ],
+      "completed_candle_return_definition": "last_completed_close / completed_close_n_minutes_earlier - 1; labeled_candle_close_return_with_its_actual_timestamp_and_age_not_a_current_midpoint_return"
+    }
+  },
+  "execution": {
+    "fill_mode": "taker_full_quantity_on_published_depth",
+    "liquidity_shared_between_counterfactual_accounts": false,
+    "fee_bps_per_fill": 4.5,
+    "adverse_slippage_bps_per_fill": 1,
+    "order_delay_seconds_per_side": 0.25,
+    "entry_wait_seconds": 2,
+    "max_response_age_seconds": 3,
+    "max_book_receipt_age_seconds": 2,
+    "max_exchange_lag_seconds": 3,
+    "clock_skew_allowance_seconds": 2,
+    "max_trailing_anchor_age_seconds": 3,
+    "max_completed_candle_age_seconds": 75,
+    "book_gap_seconds": 3,
+    "mark_transport_health_timeout_seconds": 10,
+    "book_receipt_and_exchange_time_after_order_arrival": true,
+    "exit_deadline": "original_snapshot_time + horizon_seconds",
+    "extend_deadline_on_new_forecast": false,
+    "partial_entries": false,
+    "missing_exit_depth": "retain_exposure_and_retry_on_new_eligible_books",
+    "funding": "recorded_settled_hourly_rate_times_quantity_times_estimated_settlement_oracle; flag_unresolved_or_uncertain_margin_effects",
+    "maker_execution": false
+  },
+  "margin": {
+    "mode": "isolated",
+    "preferred_mark_stream": "fastAssetCtxs",
+    "mark_initialization": "complete_snapshot_then_merge_deltas; missing_BTC_field_means_unchanged_on_healthy_stream",
+    "metadata_refresh_seconds": null,
+    "on_margin_tier_change": "stop_new_calls_and_entries_then_attempt_close_within_remaining_run_time",
+    "maintenance": "recorded_tier_rate * abs(quantity) * mark_price - recorded_tier_deduction",
+    "isolated_equity": "allocated_collateral + unrealized_PnL + settled_funding - booked_fees",
+    "liquidation_trigger": "isolated_equity <= maintenance_margin",
+    "liquidation_fill": "forced_delayed_market_exit_using_observed_depth",
+    "backstop_trigger": "isolated_equity <= (2/3) * maintenance_margin_before_close_completion",
+    "backstop_approximation": "transfer_remaining_position_and_isolated_collateral; isolated_balance_zero; separately_record_forfeiture_and_uncovered_deficit",
+    "unknown_mark_path": "block_entries_attempt_flatten_within_run_and_label_result_incomplete",
+    "public_feed_limit": "receipt_order_is_observed; exact_intra_block_liquidator_execution_is_not_reconstructed",
+    "metadata_collection": "public_BTC_metadata_at_run_start; no_stale_assumed_leverage_limits"
+  },
+  "budget": {
+    "HTTP_attempt_cap_per_run": 120,
+    "maximum_scheduled_attempts_under_this_calendar": 95,
+    "estimated_API_USD_stop_guard_per_run": 0.25,
+    "estimated_reserve_USD_before_attempt": 0.01,
+    "price_verification_required_before_collection": true,
+    "unknown_usage_or_pricing": "stop_new_calls_and_entries",
+    "invoice_ceiling_guaranteed": false,
+    "actual_expense_accounting": "charge_shared_requests_once_at_experiment_level",
+    "standalone_candidate_reporting": "subtract_full_shared_stream_expense_for_the_run_from_each_model_dependent_counterfactual; do_not_sum_these_into_actual_invoice",
+    "API_expense_location": "external_to_exchange_collateral_but_included_in_net_worth_and_drawdown"
+  },
+  "evaluation": {
+    "purpose": "quick_descriptive_comparison_of_costs_horizons_confidence_filters_and_sizing",
+    "calibration_phase": false,
+    "held_out_phase": false,
+    "minimum_trade_count_required_to_finish": 0,
+    "confidence_diagnostic_bins": [
+      0,
+      0.6,
+      0.8,
+      0.9,
+      1
+    ],
+    "flat_outcomes": "report_separately_for_direction_accuracy_and_include_in_economic_results",
+    "paired_opportunity_bps": "10000 * net_trading_PnL / intended_notional; zero_for_valid_no_entry_or_failed_entry; unknown_for_unresolved_trade; API_cost_reported_separately",
+    "display_metrics": [
+      "run_net_PnL",
+      "cumulative_net_worth",
+      "maximum_run_drawdown",
+      "closed_trades",
+      "direction_accuracy_moving_and_flat_counts",
+      "profitable_trade_rate",
+      "gross_move",
+      "fees",
+      "spread_and_depth",
+      "slippage",
+      "funding",
+      "API_expense",
+      "turnover",
+      "notional_time_exposure",
+      "simulated_liquidations",
+      "skipped_entries",
+      "unresolved_exposure"
+    ],
+    "run_drawdown_peak_initialization": "net_worth_at_run_start; cumulative_peak_retained_for_risk_retirement",
+    "zero_trade_account_label": "No trades; display_allocated_standalone_API_expense_and_reason",
+    "incomplete_reasons": [
+      "manual_early_stop",
+      "budget_or_auth_stop",
+      "unresolved_exposure",
+      "unknown_mark_path",
+      "unresolved_funding_or_usage",
+      "model_or_margin_regime_change"
+    ],
+    "conclusion_labels": [
+      "completed_quick_screen",
+      "incomplete"
+    ],
+    "statistical_significance_claims": false,
+    "profitable_strategy_qualification": false,
+    "best_result_label": "Best observed in this run; include_trade_count_and_exposure",
+    "repeat_policy": "only_a_new_operator_start; retain_prior_runs_and_losses; label_any_policy_change_as_a_new_protocol"
+  },
+  "outputs": {
+    "dashboard_main_rows": 6,
+    "dashboard_main_sizing_columns": 4,
+    "immutable_run_manifest_before_first_scored_call": true,
+    "retain_full_request_response_market_margin_fill_funding_and_source_evidence": true,
+    "legacy_replay_versions_to_preserve": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "new_replay_version_required": true,
+    "offline_deterministic_replay_required": true,
+    "additional_paid_build_verification_calls_in_this_design": 0,
+    "countdown_seconds": 600,
+    "trade_count_always_visible": true,
+    "automatic_long_run_or_scheduled_job": false
+  },
+  "scope": "one_operator_started_ten_minute_paper_screen; no_automatic_repeats",
+  "implementation": {
+    "reducer_version": 5,
+    "start_control": "Start 10-minute experiment",
+    "default_dashboard": true,
+    "automatic_results_archive": "data/exports/ten-minute-{session_id}.zip",
+    "billable_setup_requests": 0,
+    "source_files": [
+      "jevpaper/experiment.py",
+      "jevpaper/experiment_core.py",
+      "jevpaper/leverage.py",
+      "jevpaper/experiment_ui.py"
+    ]
+  }
+}

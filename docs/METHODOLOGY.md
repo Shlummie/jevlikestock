@@ -1,0 +1,99 @@
+> The default dashboard now runs the fixed ten-minute confidence/leverage protocol (replay version 5). Its horizons, margin simulation, full standalone API-cost convention, 600-second timer and retained balances are documented in [the implemented protocol](EXPERIMENT_CONFIDENCE_LEVERAGE.md). The methodology below records the preserved legacy experiments (versions 1-4).
+# Jev Paper Lab
+
+A local Windows experiment for the **actual TypeSafe Jev API** and public Hyperliquid BTC perpetual data. Python + Streamlit + Plotly + SQLite; CPU only. This application has no wallet connection, signing, exchange-order endpoint, or live-trading mode.
+
+## Launch
+
+From this folder, run:
+
+```powershell
+.\launch.cmd
+```
+
+Python 3.10+ is required. The launcher creates a project `.venv` and installs `requirements.txt` on first launch, then opens [the local dashboard](http://127.0.0.1:8501). It binds only to `127.0.0.1`. Launching again opens the existing dashboard. If port 8501 is occupied by a different app, change `port` in `config.json`.
+
+`config.json` is the only application configuration file. Put `TYPESAFE_API_KEY` in the environment or in a local `.env` using the empty `.env.example` template. The application never asks for the key in the browser. `.env`, all ledgers, artifacts, and exports are gitignored. Never commit or share your `.env`.
+
+## Controls and actual expenses
+
+- Opening the GUI starts a **free public-data preview**, never billable inference. **Start Session** explicitly starts the selected source and mode. LIVE warms up for 60 seconds of valid history, then attempts one request per second, one in flight; late cadence ticks are skipped.
+- **Pause New Entries** cancels unfilled entries. Existing exits continue, and **research API calls remain billable**. Resume re-enables entries under the original policy.
+- **Flatten All Paper Positions** pauses entries and submits delayed paper exits for every strategy and horizon. **Stop and Save** also stops new API calls. It allows an in-flight call to finish and attempts to flatten for 8 seconds. Failed exits remain pending with visible unresolved exposure.
+- **Closing a browser tab does not stop the engine.** Use Stop and Save. Then close the launcher if you also want the free market-data connection to end.
+- **DEMO FIXTURE** is conspicuously synthetic: preloaded 60-second market history, mocked Choice responses, zero real API calls. It is never a fallback for LIVE and is never evidence about Jev profitability.
+- **Experiments & export** offers an archive download, offline replay verification, and a per-session performance table. Refresh the performance table explicitly to recompute historical summaries.
+
+The default cap is **3,600 HTTP attempts per session, including retries**. At a limit, new calls and entries stop, but exits continue. Default published pricing, checked September 16, 2026, is $0.042 / million input tokens and $0 / output tokens. Every call's returned token usage is recorded, including NO_TRADE and answers ignored while already holding. The provider reports usage for the shared request. Its entire expense is allocated **50% to each experiment, 10% to each of the ten Jev accounts**, including failures and retries. Extra questions increase input tokens while request cadence remains unchanged. This is an accounting convention, not an assertion of measured per-question costs. All allocated shares sum to the batch cost; benchmarks pay no API cost. Each share appears in that account's estimated profit, equity curve and next-session balance.
+
+Prices are configurable and may change. Missing billable usage or pricing remains **unknown**, not zero; fully net P&L then shows Unknown. For an optional `dollar_cap`, the engine reserves `request_cost_reserve_usd` before each attempt and stops on any unknown usage. This is an estimated spending guard: the API does not expose an enforceable maximum-token budget, so it cannot guarantee a precise invoice ceiling. Use the request cap as the hard limit. The selected model should use the configured price; verify pricing again when changing it.
+
+## Frozen policy and execution
+
+### RSI and MACD inputs
+
+Reducer version 3 adds a shared `technical_indicators` field to every request. Hyperliquid's public `candleSnapshot` supplies 250 consecutive **completed 1-minute BTC perpetual candles**, refreshed after each minute closes. The 60-second live book warmup remains required; historical candles seed indicators but do not bypass it. Incomplete candles are discarded at receipt, never silently promoted to a final close later. Input events retain the received candle history, so replay calculates the same values without contacting the exchange.
+
+RSI(14) uses initial simple average gains/losses followed by Wilder smoothing. A flat series maps to 50, an all-gain series to 100, and an all-loss series to 0. MACD is EMA(12) minus EMA(26); its signal is EMA(9) of MACD, and its histogram is MACD minus signal. EMAs use SMA seeds. The fixed 250-close window is recomputed per update, so values may differ slightly from a chart using a different seed or history length. Periods, history length and the 75-second maximum age are frozen in the session configuration.
+
+The payload includes the current and previous RSI, MACD line/signal/histogram in USD, normalized MACD/histogram in basis points of the candle close, previous histogram, and the latest completed-bar signal crossover. It names the source, interval, units, receipt time, candle close time and age. These minute-scale inputs are context for both experiments at all five second-scale horizons. The cost-aware baseline may abstain; the direction-only experiment deliberately chooses UP or DOWN and maps it to a paper trade when execution gates permit. Missing, invalid or stale indicators block new inference and entries; existing paper exits still advance. No prices or indicator values are fabricated for LIVE mode. Demo candles are explicitly synthetic.
+
+The dashboard's stopped-state indicator panel is a **free current public preview**, separate from saved historical results. Active sessions expose both current indicators and the exact indicator state frozen in the last Jev request. Earlier versions remain replayable with their original inputs and behavior.
+
+Reducer version 4 runs two paired experiments at 1, 5, 10, 30 and 60 seconds. **One request contains ten independent Choice questions over the same snapshot.** The five original cost-aware instructions are unchanged: LONG, SHORT or NO_TRADE after considering costs. Five added direction-only questions ask for an expected raw midpoint move at the original snapshot deadline, explicitly ignoring whether that move covers costs. Their choices are UP and DOWN, mapped to LONG and SHORT. Weak evidence does not abstain; an exactly tied directional forecast uses UP as the declared tie-break. The simulator still charges every configured cost, so a directionally correct small move can lose money. This is a forced directional comparison, not evidence that the model recommends a profitable trade.
+
+All ten accounts have separate positions, pending orders, original exit deadlines, funding, profit boxes and carried balances. The same received response releases both families. Holding accounts record answers without stacking exposure or extending deadlines; baseline NO_TRADE does not disable direction-only accounts. Data freshness, available equity and timing gates apply equally. There is no confidence threshold, prompt search, training, adaptive settings controller or local predictive model. Both GUI selectors change displayed details only. Cost-aware probabilities concern action labels; direction-only probabilities concern raw price direction. Neither means a probability of profit or measured forecast accuracy. The application records choices and execution reasons without inventing model explanations.
+
+Returned probabilities are retained verbatim. Current responses sometimes round labels to two decimal places and total 0.99. Only those two-decimal distributions receive a sum tolerance of 0.005 times the label count (0.015 for three labels, 0.01 for two); higher-precision distributions retain a 0.0001 tolerance. Range, finite values, exact label and question sets, returned confidence and the selected probability maximum are validated. A malformed answer in either group rejects the complete batch for execution while retaining its usage expense. Old sessions select their original validators so historical rejection decisions replay unchanged.
+
+First session: $10,000 per independent paper strategy, $1,000 fixed target notional capped by its available equity, one fully collateralized position, no pyramiding or compounding. Quantity is determined from the original snapshot and rounded down to BTC size precision (default 5 decimals). Fill-time equity checks can reject an entry. Shorts are modeled as fully collateralized exposures without exchange leverage or liquidation logic; an extreme gap may still produce negative simulated equity.
+
+`t0` is the original received-data snapshot time. The real response arrives at `t1`; entry order arrival is no earlier than `t1 + 250ms`. Fills require a fresh L2 snapshot **received after arrival and with exchange time no earlier than arrival**, then walk asks for buys or bids for sells. Entry intents wait up to 2 seconds for sufficient fresh depth; insufficient-depth entries are rejected. There are no partial fills. Exits retain exposure and retry against each new eligible book until they fill or the stop grace period expires.
+
+Each exit intent is submitted at **t0 + its own horizon (1/5/10/30/60 seconds)**, then incurs its own 250ms order delay and waits for a book. The simulator requires at least 50ms remaining before that deadline at entry; it does not impose the former one-second minimum that would prohibit every 1s entry. A blocked scheduler never backdates an order. Responses older than 3 seconds cannot open positions; answers past their original horizon are recorded expired independently. An expired 1s answer does not invalidate a still-usable 5/10/30/60s answer. Retries retain t0, are bounded to two attempts by default, and only occur while the snapshot is still usable. Longer backoff waits for a new snapshot. Authentication errors stop further calls for that session.
+
+Default costs: **4.5 bp taker fee per side**, **1 bp additional adverse slippage per side**, and **250ms order delay per side**. Fees use fill notional. Spread/depth crossing and adverse slippage are already reflected in fill prices; their separate attribution columns do not subtract them again. Slippage and delay are assumptions, not measured Hyperliquid execution quality.
+
+## Data and funding limitations
+
+The app requests the documented `l2Book` **fast** mode: five complete price levels per side. The live check observed about one snapshot every 0.5 seconds; the default slow 20-level mode arrived about every 5.4 seconds and failed the required freshness gates. `bbo` only updates when the best quote changes on a block; absence of a BBO message alone is not a gap. The public feed cannot establish individual queue position or true execution at a hypothetical order's arrival. **One-second horizons often expire before a usable fill.** The simulator adds no impact beyond walking published depth plus its explicit slippage assumption.
+
+The measured exchange clock was roughly 0.75 seconds ahead of local receipt time. `clock_skew_allowance_s` explicitly allows at most 2 seconds of forward clock difference. Local receipt order and monotonic deadlines remain strict. Features report the observed difference and only use already-received events; trade-flow features are capped at the latest received book's exchange timestamp. The application does not change the machine's clock.
+
+Every accepted market input records exchange time, local wall receipt time, monotonic session elapsed time, and processing order. Features use only information already received at the snapshot, with as-of prices for the trailing returns. Trade IDs use `(time, BTC, tid)`. Older/out-of-order events are rejected, repeated events are idempotent, and disconnects or >3-second book gaps reset warmup. There is no fabricated price path across offline gaps; the last observed mark stays visible as stale.
+
+The docs explicitly identify the trade `users` array as `[buyer, seller]`, but do not fully define the `side` string's aggressor meaning. At connection, a bounded public read-only cross-check matches B and A trade samples against the buyer's matching `userFillsByTime` record and its documented `crossed` flag. Only after both checks succeed is signed aggressor flow exposed as B buy minus A sell. Otherwise the snapshot labels signed flow unavailable and separately labels the raw B-minus-A side-code tally. No wallet is connected and no credentials are sent to Hyperliquid.
+
+Funding is hourly. Positive rates mean longs pay shorts. The payment is `-position_sign * BTC_size * oracle_price * hourly_funding_rate`. The engine obtains settled hourly rates from public `fundingHistory`; it never substitutes a forecast funding rate for the settlement rate. Reported timestamps include milliseconds (observed settlements 54 ms and 91 ms after the hour). Actual reported timestamps are matched against recorded fill exchange times, using an entry-inclusive, exit-exclusive exposure interval. The current entry hour remains provisional until its historical settlement is known; a position proven not exposed at that timestamp incurs no funding. A delayed history response can adjust an already-closed trade.
+
+Public funding history does not include the exact settlement oracle. The engine uses the last received public oracle observation within 10 seconds before settlement and **labels that valuation estimated**. Context messages lack an exchange timestamp, so valuation and same-block ordering remain timing approximations. Missing rates or oracle observations leave an outstanding funding liability/credit and **incomplete accounting**, including after a position closes. It never silently books zero funding. Exact historical settlement valuation cannot be reconstructed from this feed alone.
+
+## Evaluation, benchmarks and persistence
+
+Development, evaluation, LIVE and DEMO are labeled separately. Each explicit Start Session saves an immutable configuration, full prompt, requested model, hashes of configuration/prompt/implementation, and starting balances. These inputs cannot be edited for an existing experiment. Changing configuration takes effect at the next session. Requested and returned model identifiers are recorded; `jev-latest` may remain an alias, so exact model-version reproducibility is unavailable unless the service supplies a documented stable version.
+
+Balances carry from the latest session with the same source and mode; earlier losses are never automatically reset or overwritten. Version 1 sessions retain their original 30s execution and 100% API allocation. On transition to version 2, the old Jev/momentum balances carry to their 30s accounts, the four newly introduced accounts start at the configured equity, and cash/buy-and-hold carry normally. Historical 1/5/10/60s accounts did not exist and are displayed as not recorded. On the version 4 transition, the five existing cost-aware accounts retain their balances after their original 20% API allocation; the five new direction-only accounts start at configured equity. Later paired sessions carry all ten balances, using their recorded 10% allocation. No historical direction-only results are backfilled. Unresolved exposure must be recovered in its original session before another session starts. Recovery cancels stale entry intents and expires interrupted decisions without API replay; new market history is required, while delayed exits can recover on fresh books. Missing offline funding remains incomplete.
+
+Benchmarks have separate ledgers: cash; a $1,000 BTC perpetual buy-and-hold exposure with remaining equity in cash; and **one matched momentum account per horizon**, using the sign of the original snapshot's trailing return over that same horizon. Controlled momentum is released at the same actual Jev response time, with the same horizon deadline, availability gates and simulator, but its own position state. Buy-and-hold enters on the first usable response opportunity and holds until operator flatten/stop. Exposure and turnover differ. These are independent comparisons and must not be summed into a shared-capital portfolio. Only Jev pays API costs. Metrics include net P&L, marked equity, drawdown, exposure, turnover, closed-trade count, win rate, mean net trade, and per-session results. Profit boxes show changes during the current session; equity retains prior losses. Open marked P&L does not include yet-to-be-paid exit costs. Incomplete funding suppresses win-rate/mean-trade metrics.
+
+`data/jevpaper.sqlite3` uses WAL + FULL synchronous commits and append-only database triggers. Inputs and all derived snapshots, API attempts, responses, decisions, orders, fills, costs and portfolio states commit together. Unique event/order/fill IDs make processing idempotent. One command queue and one engine thread serve all Streamlit tabs; an OS file lock protects against a second process. Historical data are never automatically deleted. Stop and Save before copying the raw SQLite file; exporting makes a portable ZIP instead.
+
+Replay is **offline** and uses recorded market events, ticks, commands and original Jev responses at their recorded arrival times. No model calls, changed answers, or added costs:
+
+```powershell
+.\.venv\Scripts\python.exe -m jevpaper.replay --database data/jevpaper.sqlite3
+.\.venv\Scripts\python.exe -m jevpaper.replay --archive exported-results.zip
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Replay selects the recorded reducer version (original 30s, five-account, five-account with RSI/MACD, or paired cost-aware/direction-only with RSI/MACD) and compares complete derived-ledger hashes. It separately reports whether the current source hash matches the archived implementation; a hash difference after an upgrade is compatible with an exact legacy replay. Keep the implementation version with exported evaluation data if long-term exact reproduction matters. Small sessions and overlapping second-level observations cannot establish profitability; no significance claims or best-session selection are made.
+
+## Documentation consulted
+
+- [TypeSafe documentation index](https://docs.typesafe.ai/llms.txt), [HTTP API](https://docs.typesafe.ai/api), [Choice](https://docs.typesafe.ai/primitives/choice), [confidence](https://docs.typesafe.ai/confidence), [parallel questions cookbook](https://docs.typesafe.ai/cookbooks/parallel_questions).
+- [TypeSafe published pricing](https://typesafe.ai/blog/introducing-system-one-models-and-jev).
+- [Hyperliquid WebSocket snapshots and trade types](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/websocket/subscriptions), [fees](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees), [funding](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding), [public perp info](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals).
+
+This is an experiment, with no claim of profitability or production readiness.
+
+Indicator references: [Hyperliquid candle snapshot](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint#candle-snapshot), [Fidelity RSI](https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/RSI), [Fidelity MACD](https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/macd), and [TypeSafe state](https://docs.typesafe.ai/concepts/state).
